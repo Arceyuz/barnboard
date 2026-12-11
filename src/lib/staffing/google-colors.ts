@@ -1,4 +1,4 @@
-import { PRACTICE_CALENDAR_ID, mapPracticeEvents, type RawCalendarEvent } from "./calendar-map";
+import { mapPracticeEvents, type RawCalendarEvent } from "./calendar-map";
 import { useStaffing, weekRange } from "./store";
 
 export const TECH_CALENDAR_CLIENT_ID =
@@ -38,10 +38,10 @@ function loadGis(): Promise<void> {
   });
 }
 
-async function fetchColored(token: string): Promise<RawCalendarEvent[]> {
+async function fetchColored(token: string, calendarId: string): Promise<RawCalendarEvent[]> {
   const range = weekRange();
   const url = new URL(
-    `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(PRACTICE_CALENDAR_ID)}/events`,
+    `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events`,
   );
   url.searchParams.set("singleEvents", "true");
   url.searchParams.set("orderBy", "startTime");
@@ -59,6 +59,10 @@ async function fetchColored(token: string): Promise<RawCalendarEvent[]> {
 }
 
 export async function signInForColors(): Promise<string> {
+  // The calendar ID is no longer baked into the page: it comes from the
+  // server once the board has loaded the calendar with the staff code.
+  const calendarId = useStaffing.getState().calendarId;
+  if (!calendarId) throw new Error("Load the calendar first, then tap Colors.");
   await loadGis();
   const token = await new Promise<string>((resolve, reject) => {
     const client = window.google?.accounts.oauth2.initTokenClient({
@@ -75,11 +79,10 @@ export async function signInForColors(): Promise<string> {
     }
     client.requestAccessToken({ prompt: "consent" });
   });
-  const events = await fetchColored(token);
+  const events = await fetchColored(token, calendarId);
   const mapped = mapPracticeEvents(events);
   useStaffing.getState().applyGoogle({
-    ok: true,
-    calendarId: PRACTICE_CALENDAR_ID,
+    calendarId,
     calendarName: "Appointments",
     calendars: useStaffing.getState().calendars,
     appointments: mapped.appointments,

@@ -11,11 +11,11 @@ import {
   extractCalendars,
   extractEventList,
   mapPracticeEvents,
-  PRACTICE_CALENDAR_ID,
   PRACTICE_CALENDAR_NAME,
   type RawCalendarEvent,
 } from "./calendar-map";
 import { fetchWindows } from "./dates";
+import { STAFF_CODE_REQUIRED, staffAccessMiddleware } from "./staff-access";
 import type { Appointment, CalendarInfo, RosterDay, VetId } from "./types";
 
 export type CalendarLoadResult =
@@ -35,6 +35,8 @@ export type CalendarLoadResult =
       pending?: boolean;
       loginRequired?: boolean;
       loginUrl?: string;
+      /** The staff access code is missing or wrong (see `staff-access.ts`). */
+      needsStaffCode?: boolean;
       errorKind?: string;
       errorMessage: string;
       calendars?: CalendarInfo[];
@@ -60,6 +62,8 @@ function failFrom(
 }
 
 export const loadPracticeCalendar = createServerFn({ method: "POST" })
+  // Appointments carry client names, barns and notes: staff only.
+  .middleware([staffAccessMiddleware])
   .validator(
     z.object({
       calendarId: z.string().optional(),
@@ -68,6 +72,8 @@ export const loadPracticeCalendar = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data }): Promise<CalendarLoadResult> => {
+    const { practiceCalendarId } = await import("./calendar-config.server");
+    const practiceId = practiceCalendarId();
     try {
       const { callTool } = await import("@/lib/app-data/client.server");
       const opts = { connectorType: ConnectorType.GoogleCalendar };
@@ -88,7 +94,7 @@ export const loadPracticeCalendar = createServerFn({ method: "POST" })
         (data.calendarId && calendars.some((c) => c.id === data.calendarId)
           ? data.calendarId
           : "") ||
-        calendars.find((c) => c.id === PRACTICE_CALENDAR_ID)?.id ||
+        (practiceId ? calendars.find((c) => c.id === practiceId)?.id : undefined) ||
         calendars.find((c) => /appointment/i.test(c.name))?.id ||
         calendars.find((c) => c.primary)?.id ||
         calendars[0]?.id;
@@ -150,14 +156,21 @@ export const loadPracticeCalendar = createServerFn({ method: "POST" })
     }
   });
 
-const PUBLIC_CALENDAR_KEY = "AIzaSyBNlYH01_9Hc5S1J9vuFmu2nUqBZJNAXxs";
+export function staffCodeRequiredResult(): CalendarLoadResult {
+  return {
+    ok: false,
+    needsStaffCode: true,
+    errorKind: STAFF_CODE_REQUIRED,
+    errorMessage: "Enter the staff code to load the Appointments calendar.",
+  };
+}
 
-function finishPublic(events: RawCalendarEvent[]): CalendarLoadResult {
+function finishPublic(calendarId: string, events: RawCalendarEvent[]): CalendarLoadResult {
   const mapped = mapPracticeEvents(events);
   return {
     ok: true,
-    calendars: [{ id: PRACTICE_CALENDAR_ID, name: PRACTICE_CALENDAR_NAME, primary: false }],
-    calendarId: PRACTICE_CALENDAR_ID,
+    calendars: [{ id: calendarId, name: PRACTICE_CALENDAR_NAME, primary: false }],
+    calendarId,
     calendarName: PRACTICE_CALENDAR_NAME,
     appointments: mapped.appointments,
     roster: mapped.roster,
@@ -171,24 +184,29 @@ async function loadPublicAppointments(
   timeMax: string,
 ): Promise<CalendarLoadResult | null> {
   try {
+    // Server-only settings (Netlify env vars), never shipped to the browser.
+    const { calendarApiKey, practiceCalendarId } = await import("./calendar-config.server");
+    const calendarId = practiceCalendarId();
+    const key = calendarApiKey();
+    if (!calendarId || !key) return null;
     const windows = fetchWindows(timeMin, timeMax);
     const events: RawCalendarEvent[] = [];
     for (const window of windows) {
       const url = new URL(
-        `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(PRACTICE_CALENDAR_ID)}/events`,
+        `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events`,
       );
       url.searchParams.set("singleEvents", "true");
       url.searchParams.set("orderBy", "startTime");
       url.searchParams.set("maxResults", "250");
       url.searchParams.set("timeMin", window.timeMin);
       url.searchParams.set("timeMax", window.timeMax);
-      url.searchParams.set("key", PUBLIC_CALENDAR_KEY);
+      url.searchParams.set("key", key);
       const res = await fetch(url);
-      if (!res.ok) return events.length ? finishPublic(events) : null;
+      if (!res.ok) return events.length ? finishPublic(calendarId, events) : null;
       const json: unknown = await res.json();
       events.push(...extractEventList(json));
     }
-    return finishPublic(events);
+    return finishPublic(calendarId, events);
   } catch {
     return null;
   }

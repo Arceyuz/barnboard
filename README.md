@@ -13,6 +13,16 @@ Coverage, surgery days, and close-out for Dr. Weston Davis’s equine practice. 
 
 Live Google Calendar pairing works inside Grok. The public site still has this week’s demo board (Tuesday Sep 15 is surgery: Jazzy kissing spine + Gally standing sx) so you can check duties without Grok.
 
+## Calendar settings (Netlify environment variables)
+
+The live calendar is staff only. Set these in Netlify → Site configuration → Environment variables, then redeploy:
+
+- `BARNBOARD_ACCESS_CODE`: the staff code people type once on each phone to unlock the Appointments calendar
+- `PRACTICE_CALENDAR_ID`: the Appointments calendar's ID
+- `GOOGLE_CALENDAR_API_KEY`: a Google API key restricted to the Google Calendar API
+
+None of these belong in the code. Without them the board still opens with the demo week.
+
 ## Pairing rules
 
 - **Dr. Davis** always has Alejandro plus Kaycee, Alice, or Becca

@@ -4,7 +4,7 @@ import { redirectToLoginIfRequired } from "@/lib/app-data";
 import { isFramed } from "@/lib/app-data/login";
 import { useRefetchWhenConnectorReady } from "@/lib/app-data/use-connector-readiness";
 import { loadPracticeCalendar } from "@/lib/staffing/calendar.functions";
-import { PRACTICE_CALENDAR_ID } from "@/lib/staffing/calendar-map";
+import { STAFF_CODE_REQUIRED, getStaffCode, setStaffCode } from "@/lib/staffing/staff-access";
 import { signInForColors } from "@/lib/staffing/google-colors";
 import { useStaffing, weekRange } from "@/lib/staffing/store";
 import type { PersonId, ViewId } from "@/lib/staffing/types";
@@ -34,7 +34,7 @@ async function pullCalendar(calendarId?: string) {
   try {
     const range = weekRange();
     const result = await loadPracticeCalendar({
-      data: { ...range, calendarId: calendarId ?? store.calendarId ?? PRACTICE_CALENDAR_ID },
+      data: { ...range, calendarId: calendarId ?? (store.calendarId || undefined) },
     });
     if (result.ok) {
       store.applyGoogle(result);
@@ -77,7 +77,16 @@ async function pullCalendar(calendarId?: string) {
       calendars: result.calendars ?? [],
     });
     return result;
-  } catch {
+  } catch (error) {
+    if (error instanceof Error && error.message.includes(STAFF_CODE_REQUIRED)) {
+      store.setCalendarUi({
+        calendarStatus: "code",
+        calendarMessage: getStaffCode()
+          ? "That staff code did not work. Enter it again to load Appointments."
+          : "Enter the staff code to load the Appointments calendar.",
+      });
+      return undefined;
+    }
     store.setCalendarUi({
       calendarStatus: "error",
       calendarMessage: "Could not reach Google Calendar. This week\u2019s board is still usable.",
@@ -207,6 +216,7 @@ function CalendarBar() {
   const count = useStaffing((s) => s.appointments.length);
   const live = source === "google" && status === "live";
   const [colorNote, setColorNote] = useState("");
+  const [code, setCode] = useState("");
 
   return (
     <div className="rounded-lg border border-border bg-surface px-3 py-3">
@@ -254,6 +264,30 @@ function CalendarBar() {
           </Button>
         </div>
       </div>
+      {status === "code" && (
+        <form
+          className="mt-2 flex flex-wrap items-center gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setStaffCode(code);
+            setCode("");
+            void pullCalendar();
+          }}
+        >
+          <input
+            type="password"
+            autoComplete="current-password"
+            aria-label="Staff code"
+            placeholder="Staff code"
+            className="min-h-11 w-full max-w-xs rounded-md border border-border bg-surface-2 px-3 text-sm text-fg"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+          />
+          <Button size="sm" type="submit" disabled={!code.trim()}>
+            Unlock calendar
+          </Button>
+        </form>
+      )}
       {colorNote && <p className="mt-2 text-xs text-muted">{colorNote}</p>}
       {calendars.length > 1 && (
         <label className="mt-2 block text-xs text-muted">
