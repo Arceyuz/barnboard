@@ -49,7 +49,7 @@ describe("extractCalendars", () => {
       calendars: [
         { id: "hol", summary: "Holidays in United States", primary: false },
         {
-          id: "6mqdrfigc0u3cv64bl0r5770vg@group.calendar.google.com",
+          id: "practice-calendar-id@group.calendar.google.com",
           summary: "Appointments",
           primary: false,
         },

@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { APPOINTMENTS, DEMO_FOCUS_DATE, DOCTORS, DUTY_TEMPLATES, STAFF, WEEK_DATES } from "./seed";
 import { currentWeekDates, datesForSpan, focusDate, rfcRangeForWeek, shiftAnchor, skipSunday } from "./dates";
-import { PRACTICE_CALENDAR_ID, applyBarnCover, barnKey } from "./calendar-map";
+import { applyBarnCover, barnKey } from "./calendar-map";
 import {
   fillUsualDay,
   nextSupport,
@@ -51,7 +51,7 @@ type StaffingState = {
   calendarId: string;
   calendarName: string;
   calendars: CalendarInfo[];
-  calendarStatus: "idle" | "loading" | "live" | "pending" | "login" | "error";
+  calendarStatus: "idle" | "loading" | "live" | "pending" | "login" | "code" | "error";
   calendarMessage: string;
   loginUrl?: string;
   skipped: number;
@@ -186,7 +186,7 @@ function seedState(): Pick<
     doctors,
     duties,
     source: "demo",
-    calendarId: PRACTICE_CALENDAR_ID,
+    calendarId: "",
     calendarName: "Demo week",
     skipped: 0,
     calendarStatus: "idle",

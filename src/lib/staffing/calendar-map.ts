@@ -22,8 +22,6 @@ export type RawCalendarEvent = {
   colorLabel?: string;
 };
 
-export const PRACTICE_CALENDAR_ID =
-  "6mqdrfigc0u3cv64bl0r5770vg@group.calendar.google.com";
 export const PRACTICE_CALENDAR_NAME = "Appointments";
 
 function asText(v: unknown): string {
